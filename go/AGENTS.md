@@ -36,6 +36,10 @@ deepclaude/                              ← project root
 │   │   └── kanban_templates.go          ← Kanban HTML templates (DaisyUI + htmx)
 │   ├── go.mod                           ← module: deepseek-flash, Go 1.26.3
 │   ├── go.sum
+│   ├── docs/                            ← business research & reports
+│   │   ├── marketing/
+│   │   ├── reports/
+│   │   └── seo/
 │   ├── settings.json                    ← persisted: model, thinking, OS
 │   ├── shell_caps.json                  ← cached: which shell commands are available
 │   ├── kanban_tasks.json                ← Kanban board persistent data
@@ -53,21 +57,6 @@ deepclaude/                              ← project root
 │   ├── mcp.json.example
 │   ├── settings.json
 │   └── shell_caps.json
-├── docs/                                ← documents & reports
-│   ├── reports/                         ← HTML report files
-│   ├── leads/                           ← lead research & marketing
-│   ├── seo/                             ← SEO reports (md, pdf, generators)
-│   ├── security/                        ← security assessment reports
-│   ├── trips/                           ← trip planning itineraries
-│   ├── project_health_*.md
-│   └── sitemap.xml
-├── html/                                ← web apps & HTML assets
-│   ├── chess/                           ← chess coach web app (node.js)
-│   ├── salt-creek-app/                  ← salt creek web app (vite + tailwind)
-│   ├── salt_creek/
-│   ├── scc_original/
-│   ├── scc_prefixed/
-│   └── telerik/
 ├── scripts/                             ← utility scripts (JS, PDF generators)
 ├── wallpapers/                          ← wallpaper images
 ├── .claude/                             ← Claude AI config
