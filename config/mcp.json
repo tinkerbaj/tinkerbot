@@ -1,0 +1,46 @@
+{
+  "rag": {
+    "enabled": true,
+    "databaseURL": "",
+    "openaiApiKey": "",
+    "embeddingURL": "http://localhost:11434/v1",
+    "embeddingModel": "nomic-embed-text",
+    "chunkLines": 60,
+    "overlapLines": 15,
+    "topK": 5
+  },
+
+  "claudePlugins": true,
+
+  "servers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "env": {}
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_TOKEN": ""
+      }
+    },
+    "browser": {
+      "command": "node",
+      "args": ["scripts/mcp_browser.js"],
+      "env": {}
+    },
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "env": {}
+    },
+    "brave-search": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-brave-search"],
+      "env": {
+        "BRAVE_API_KEY": ""
+      }
+    }
+  }
+}

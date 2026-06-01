@@ -1,0 +1,83 @@
+# ── Binaries ──────────────────────────────────────────────
+*.exe
+*.dll
+*.so
+*.dylib
+
+# ── Build output ─────────────────────────────────────────
+bin/
+dist/
+build/
+out/
+target/
+go/cmd.exe
+go/tinkerbaj.exe
+go/*.test.exe
+
+# ── Environment (sensitive credentials) ──────────────────
+.env
+.env.local
+.env.*.local
+config/.env
+config/.env.*
+.claude/settings.local.json
+
+# ── Config overrides (local machine-specific) ────────────
+config/settings.json
+config/shell_caps.json
+go/settings.json
+go/shell_caps.json
+.mcp-cache/
+
+# ── IDE / Editor ─────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Go ───────────────────────────────────────────────────
+vendor/
+go/settings.json
+go/shell_caps.json
+
+# ── Python ───────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# ── Node (all node_modules anywhere) ─────────────────────
+node_modules/
+**/node_modules/
+
+# ── Logs ─────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Coverage ─────────────────────────────────────────────
+coverage/
+.nyc_output/
+htmlcov/
+
+# ── Temp / Cache ─────────────────────────────────────────
+tmp/
+temp/
+*.tmp
+.mcp-cache/
+
+# ── Security reports (client-sensitive) ──────────────────
+docs/security/*.pdf
+docs/security/generate_*.js
+
+# ── Wallpapers (large images, not code) ──────────────────
+wallpapers/
+
+# ── HTML project caches ──────────────────────────────────
+html/salt-creek-app/dist/
+html/salt-creek-app/node_modules/
+html/chess/node_modules/
+scripts/node_modules/

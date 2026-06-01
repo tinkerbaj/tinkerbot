@@ -1,0 +1,56 @@
+[
+  {
+    "id": "task-0",
+    "title": "create sec report using security agent for moje.ba",
+    "description": "after you finish convert report to pdf and edit this description with path to this pdf",
+    "status": "backlog",
+    "created_at": "2026-06-01T08:59:50.9670931+02:00",
+    "updated_at": "2026-06-01T09:04:55.3084943+02:00"
+  },
+  {
+    "id": "task-1",
+    "title": "create sec report using security agent for moje.ba",
+    "description": "",
+    "status": "done",
+    "created_at": "2026-06-01T09:05:02.8384871+02:00",
+    "updated_at": "2026-06-01T09:06:42.6898599+02:00",
+    "comments": [
+      {
+        "author": "agent",
+        "content": "## Completed: Security Assessment Report for moje.ba\n\n### Files Created\n- `sec reports/Moje.ba_Security_Assessment_Report.md` — Comprehensive security assessment report (24KB, ~250 lines)\n\n### Reconnaissance Performed\n1. **HTTP Headers**: Analyzed all response headers — identified nginx/1.24.0, CSP configuration, missing HSTS\n2. **DNS Records**: Queried A, MX, TXT, CNAME, SOA — found SPF softfail, no DMARC/DKIM\n3. **Page Source Analysis**: Full HTML review — found Facebook domain verification token, SvelteKit info disclosure, API data in JSON\n4. **API Enumeration**: Tested 7+ endpoints — `/api/marketplace/*` all return 200 without auth\n5. **Auth Flow**: Tested login/register pages — Google OAuth redirect, no visible rate limiting\n6. **robots.txt**: Reviewed blocked paths — admin, seller, API areas blocked from crawlers\n7. **Sitemap**: Only 11 URLs — for a site claiming 100,000+ listings\n8. **securityHeaders**: Cross-referenced all findings against OWASP Top 10 (2021) and CVSS v3.1\n\n### Key Findings (12 total)\n- **2 Critical**: nginx 1.24.0 version disclosure with known CVEs; unauthenticated API endpoints\n- **3 High**: Missing HSTS; Google OAuth open redirect risk; information disclosure via headers\n- **4 Medium**: SPF softfail/no DMARC; spam search data; no rate limiting; PWA service worker attack surface\n- **3 Low**: Google Analytics ID exposed; verbose errors; cookie security review\n\n### Methodology\nOWASP Top 10 (2021), STRIDE threat modeling, OSINT, passive reconnaissance, CVSS v3.1 scoring",
+        "created_at": "2026-06-01T09:06:39.6907553+02:00"
+      }
+    ]
+  },
+  {
+    "id": "task-2",
+    "title": "latest sec report for moje ba convert to pdf",
+    "description": "",
+    "status": "done",
+    "created_at": "2026-06-01T09:07:45.0552775+02:00",
+    "updated_at": "2026-06-01T09:08:39.9772529+02:00",
+    "comments": [
+      {
+        "author": "agent",
+        "content": "## Completed: Converted Moje.ba Security Report to PDF\n\n### What was done\n\n1. **Created** `sec reports/generate_moje_pdf.js` — adapted PDF generator script from the existing `generate_pdf.js` template. Changes:\n   - Reads `Moje.ba_Security_Assessment_Report.md` instead of the GRM report\n   - Updated cover page title to \"Moje.ba\", risk badge to \"MEDIUM-HIGH (6.5/10)\"\n   - Updated TOC with correct report sections\n   - Outputs to `Moje.ba_Security_Assessment_Report.pdf`\n\n2. **Generated** `sec reports/Moje.ba_Security_Assessment_Report.pdf` (576KB, A4, with cover page, table of contents, professional styling)\n\n### Files changed/created\n- `sec reports/generate_moje_pdf.js` (new, 8956 bytes) — adapted from existing GRM PDF generator\n- `sec reports/Moje.ba_Security_Assessment_Report.pdf` (new, 576KB) — final PDF output\n\n### Commands ran\n- `node generate_moje_pdf.js` — generated the PDF via Puppeteer headless Chromium\n\nThe PDF matches the same professional format as the existing GRM Digital report: cover page, TOC, styled tables, code blocks, severity labels, and A4 formatting.",
+        "created_at": "2026-06-01T09:08:36.8268047+02:00"
+      }
+    ]
+  },
+  {
+    "id": "task-3",
+    "title": "Restructure project: separate reports from Go code module root",
+    "description": "Moved 24 clutter files + 7 directories out of go/ module root into appropriate ../docs/, ../html/, ../bin/, ../wallpapers/ locations. Updated AGENTS.md and saved code health report.",
+    "status": "backlog",
+    "created_at": "2026-06-01T09:28:36.1309333+02:00",
+    "updated_at": "2026-06-01T09:28:36.1309333+02:00"
+  },
+  {
+    "id": "task-4",
+    "title": "Create AI diaspora agency opportunity brief for Bosnia",
+    "description": "Researched Bosnia economy, cost of living, diaspora size, internet penetration. Wrote full opportunity brief for an AI-powered service agency targeting Bosnian diaspora businesses in Germany/Austria.",
+    "status": "done",
+    "created_at": "2026-06-01T11:59:06.442394742+02:00",
+    "updated_at": "2026-06-01T11:59:08.657301199+02:00"
+  }
+]

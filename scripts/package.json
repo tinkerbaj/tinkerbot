@@ -1,0 +1,15 @@
+{
+  "name": "deepclaude-scripts",
+  "version": "1.0.0",
+  "description": "Browser automation scripts with CloakBrowser stealth",
+  "main": "browser.js",
+  "scripts": {
+    "ensure-binary": "node -e \"import('cloakbrowser').then(m => m.ensureBinary())\"",
+    "test-stealth": "node browser_demo.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "cloakbrowser": "latest",
+    "playwright-core": "latest"
+  }
+}
