@@ -5,9 +5,16 @@
     "openaiApiKey": "",
     "embeddingURL": "http://localhost:11434/v1",
     "embeddingModel": "nomic-embed-text",
-    "chunkLines": 60,
+    "chunkLines": 80,
+    "chunkMinLines": 10,
     "overlapLines": 15,
-    "topK": 5
+    "topK": 20,
+    "finalK": 6,
+    "maxContextTokens": 4000,
+    "vectorWeight": 0.5,
+    "textWeight": 0.3,
+    "keywordWeight": 0.2,
+    "queryExpansion": true
   },
 
   "claudePlugins": true,

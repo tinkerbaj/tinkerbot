@@ -21,7 +21,7 @@ deepclaude/                              ← project root
 │   │   ├── tools.go                     ← built-in tools: read/write/run/http_get/screenshot
 │   │   ├── commands.go                  ← slash command registry (/ menu)
 │   │   ├── settings.go                  ← AppSettings + ShellCaps, persisted to JSON
-│   │   ├── rag.go                       ← PostgreSQL + pgvector RAG: chunk-level diffing
+│   │   ├── rag.go                       ← RAG: semantic chunking, hybrid search, reranking
 │   │   ├── price.go                     ← Binance WebSocket live price feed
 │   │   ├── browser.go                   ← headless Chromium screenshot (chromedp)
 │   │   ├── mcp.go                       ← MCP server client (Model Context Protocol)
@@ -103,10 +103,19 @@ FILES MODIFIED THIS SESSION (authoritative — do not revert):
 So the model never overwrites a user-requested change with stale RAG content.
 
 ### RAG (Retrieval Augmented Generation)
-Chunk-level diffing: each chunk ID = `sha256(path:line:content)`.
-On re-index, only chunks whose ID is not in the DB are embedded.
-After every `write_file` tool call, the file is immediately re-indexed so RAG
-never serves stale content for files the agent just wrote.
+Five-stage retrieval pipeline built on PostgreSQL + pgvector:
+
+1. **Semantic chunking** — splits files at function/method/type/class/section boundaries instead of fixed line counts. Go, Python, Markdown, and JSON have language-aware chunkers; everything else uses paragraph-based chunking.
+2. **Hybrid search** — combines vector cosine similarity (pgvector `<=>`) with PostgreSQL full-text search (`ts_rank` on `tsvector`) and keyword overlap scoring. Configurable weights.
+3. **Query expansion** — generates 2–3 search variants (original query, keyword-extracted, significant-terms) and merges results with scoring boosts for cross-variant matches.
+4. **Multi-hop retrieval** — first pass searches file summaries to find relevant files, second pass drills into those files' chunks for precise results.
+5. **Reranking** — after initial retrieval, computes combined score = vectorWeight × vec_sim + textWeight × ts_rank + keywordWeight × keyword_overlap. Deduplicates overlapping chunks, sorts by relevance.
+
+Chunk metadata includes: `symbol_name` (function/type/section name), `symbol_type` (func/method/class/section), and `language` — all displayed in context headers.
+
+Context is formatted with relevance scores and truncated to a token budget before injection.
+
+**Agentic RAG**: the model can also call `search_codebase(query, top_k)` at any time during a conversation to retrieve additional context when needed.
 
 ### Binance WebSocket
 `StartBinanceFeed()` opens `wss://stream.binance.com:9443/stream?streams=btcusdt@miniTicker/ethusdt@miniTicker`
@@ -241,6 +250,7 @@ A web-based Kanban board runs at http://localhost:7373/kanban/ when the app star
 | kanban_list_tasks | List tasks, optionally filtered by status |
 | kanban_move_task | Move a task to a different column |
 | set_activity | Update what the agent is currently working on |
+| search_codebase | Search the codebase via RAG vector DB (agentic retrieval) |
 
 ### Architecture
 cmd/kanban_store.go - Task model, store, persistence

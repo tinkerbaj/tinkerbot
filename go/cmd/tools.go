@@ -101,6 +101,13 @@ func getTools() []openai.Tool {
 			},
 			[]string{"pattern"},
 		)),
+		makeTool("search_codebase", "Search the codebase using the RAG vector database. Returns relevant code chunks with file paths, line numbers, and symbol names. Use this to find code related to a specific topic, function, or pattern when you need deeper context.", schema(
+			props{
+				"query": strParam("Natural language query describing what you're looking for — be specific (e.g. 'how does the RAG index files' or 'where is the Kanban server initialized')"),
+				"top_k": strParam("Number of results to return (default 6, max 20)"),
+			},
+			[]string{"query"},
+		)),
 	}
 }
 
@@ -209,6 +216,8 @@ func (a *Agent) dispatchBuiltinTool(name, args string) string {
 		return toolPatchFile(p["path"], p["old_string"], p["new_string"])
 	case "glob_files":
 		return toolGlobFiles(p["pattern"], p["root"])
+	case "search_codebase":
+		return a.searchCodebaseTool(p["query"], p["top_k"])
 	default:
 		return "unknown tool: " + name
 	}
@@ -616,4 +625,22 @@ func toolHTTPGet(url string) string {
 		return fmt.Sprintf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 	return string(body)
+}
+
+func (a *Agent) searchCodebaseTool(query, topKStr string) string {
+	if a.rag == nil {
+		return "RAG is not enabled. To enable it, set DATABASE_URL in .env and ensure PostgreSQL is running."
+	}
+	if query == "" {
+		return "error: query is required"
+	}
+	topK := 6
+	if topKStr != "" {
+		if v, err := fmt.Sscanf(topKStr, "%d", &topK); err != nil || v != 1 {
+			topK = 6
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return a.rag.SearchCodebase(ctx, query, topK)
 }
