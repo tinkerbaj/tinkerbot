@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -288,6 +289,7 @@ type model struct {
 	sessionCalls            int
 	dreaming                bool // dream loop is active
 	dreamCycle              int  // which dream we're on (1-based)
+	dreamMaxCycles          int  // 0 = unlimited; >0 = stop after N cycles
 	isDream                 bool // current streaming turn was triggered by dream mode
 	slashSel                int  // selected index in full filtered list
 	slashOffset             int  // first visible row index in menu
@@ -309,6 +311,15 @@ type model struct {
 	weatherData   *weatherMsg // nil until loaded
 	weatherFrame  int         // current animation frame index
 	newsHeadlines []string    // nil until loaded
+
+	lastBalanceFetch time.Time // throttle — fetch at most once per minute
+
+	// Input history (up/down arrow recall)
+	inputHistory []string // sent messages, oldest first
+	historyIdx   int      // -1 = not browsing; >=0 = index from end
+
+	suppressNextResult bool // true when last tool call is display-only (set_activity)
+	turnHadTools       bool // true if current turn invoked at least one tool
 }
 
 // fixedHeight = header(1) + vp borders(2) + status(1) + session info(1) + input(1) + input borders(2)
@@ -342,6 +353,7 @@ func initialModel(apiKey string, mcpClients []*MCPClient, mcpTools []openai.Tool
 		status:          "ready",
 		showDim:         false,
 		feedbackLineIdx: -1,
+		historyIdx:      -1,
 	}
 }
 
@@ -357,7 +369,7 @@ func welcomeLine(model string, mcpClients []*MCPClient, rag *RAGIndex) string {
 	if rag != nil {
 		parts = append(parts, "📚 "+rag.Stats())
 	}
-	return assistantLabelStyle.Render("tinkerbaj") +
+	return assistantLabelStyle.Render("tinkerbot") +
 		dimStyle.Render(" ⚡ "+strings.Join(parts, " · "))
 }
 
@@ -446,6 +458,14 @@ func dreamPause() tea.Cmd {
 // Takes and returns model by value so it composes cleanly inside Update.
 func startNextDream(m model) (model, tea.Cmd) {
 	m.dreamCycle++
+	// Stop if a bounded cycle limit has been reached.
+	if m.dreamMaxCycles > 0 && m.dreamCycle > m.dreamMaxCycles {
+		m.dreaming = false
+		m.lines = append(m.lines, "",
+			dimStyle.Render(fmt.Sprintf("  ─── 💭 dream completed %d cycle(s) ───", m.dreamMaxCycles)))
+		m.syncViewport()
+		return m, nil
+	}
 	prompt := dreamPromptForCycle(m.dreamCycle)
 
 	label := fmt.Sprintf("  ─── 💭 dream #%d", m.dreamCycle)
@@ -606,7 +626,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.syncViewport()
 			}
 
-		// ── slash menu: navigate up ───────────────────────────────────────
+		// ── slash menu / input history: navigate up ──────────────────────
 		case tea.KeyUp:
 			if m.slashVisible() {
 				items := m.slashItems()
@@ -616,9 +636,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				break
 			}
+			if !m.streaming && len(m.inputHistory) > 0 {
+				if m.historyIdx < len(m.inputHistory)-1 {
+					m.historyIdx++
+					m.input.SetValue(m.inputHistory[len(m.inputHistory)-1-m.historyIdx])
+					m.input.CursorEnd()
+					m.syncViewport()
+				}
+				break
+			}
 			m.viewport.HalfViewUp()
 
-		// ── slash menu: navigate down ─────────────────────────────────────
+		// ── slash menu / input history: navigate down ─────────────────────
 		case tea.KeyDown:
 			if m.slashVisible() {
 				items := m.slashItems()
@@ -626,6 +655,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.slashSel = (m.slashSel + 1) % len(items)
 					m.clampSlashOffset()
 				}
+				break
+			}
+			if !m.streaming && m.historyIdx >= 0 {
+				m.historyIdx--
+				if m.historyIdx < 0 {
+					m.input.SetValue("")
+				} else {
+					m.input.SetValue(m.inputHistory[len(m.inputHistory)-1-m.historyIdx])
+					m.input.CursorEnd()
+				}
+				m.syncViewport()
 				break
 			}
 			m.viewport.HalfViewDown()
@@ -658,6 +698,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if !m.dreaming {
 					m.dreaming = true
 					m.dreamCycle = 0
+					m.dreamMaxCycles = 0
 					var cmd tea.Cmd
 					m, cmd = startNextDream(m)
 					cmds = append(cmds, cmd)
@@ -762,6 +803,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.lastUserPrompt = v
 			m.waitingFeedback = false
+			m.turnHadTools = false
+			// Record in history (skip duplicates of the immediately previous entry).
+			if len(m.inputHistory) == 0 || m.inputHistory[len(m.inputHistory)-1] != v {
+				m.inputHistory = append(m.inputHistory, v)
+				if len(m.inputHistory) > 100 {
+					m.inputHistory = m.inputHistory[1:]
+				}
+			}
+			m.historyIdx = -1
 
 			m.lines = append(m.lines, "", userLabelStyle.Render("You: ")+v)
 			m.isDream = false
@@ -796,14 +846,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			prompt := fmt.Sprintf(
 				"[Kanban Task %s] %s\n\n%s\n\n"+
 					"Work on this task now. When done:\n"+
-					"1. Call kanban_add_comment with task_id=%q and a detailed comment � "+
+					"1. Call kanban_add_comment with task_id=%q and a detailed comment — "+
 					"include every file you changed (full paths), commands you ran, and any important decisions.\n"+
 					"2. Call kanban_move_task to move the task to done.\n"+
 					"3. Call set_activity to clear your status.",
 				t.ID, t.Title, t.Description, t.ID)
 			m.lines = append(m.lines,
 				"",
-				skillLabelStyle.Render("?? Kanban ? ")+dimStyle.Render(fmt.Sprintf("[%s] %s", t.ID, t.Title)),
+				skillLabelStyle.Render("📋 Kanban · ")+dimStyle.Render(fmt.Sprintf("[%s] %s", t.ID, t.Title)),
 			)
 			m.lastUserPrompt = prompt
 			m.waitingFeedback = false
@@ -850,7 +900,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			m.weatherData = &msg
 		}
+		cmds = append(cmds, scheduleWeatherRefresh())
 		m.syncViewport()
+
+	case weatherRefreshMsg:
+		cmds = append(cmds, fetchWeatherCmd())
 
 	case newsMsg:
 		if msg.err == nil {
@@ -918,13 +972,40 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case EvToolCall:
 			m.commitStreamLine()
+			m.turnHadTools = true
+			m.suppressNextResult = strings.HasPrefix(msg.Content, "set_activity(")
 			m.lines = append(m.lines, toolLabelStyle.Render("  ⚙ ")+dimStyle.Render(msg.Content))
 			m.status = "running tool..."
 			m.syncViewport()
 			cmds = append(cmds, listenForEvent(m.streamChan))
 
 		case EvToolResult:
-			m.lines = append(m.lines, dimStyle.Render(indentResult(msg.Content)))
+			suppress := m.suppressNextResult
+			m.suppressNextResult = false
+			content := msg.Content
+			if suppress {
+				// set_activity result is for the Kanban board only — don't pollute the chat.
+				m.syncViewport()
+				cmds = append(cmds, listenForEvent(m.streamChan))
+				break
+			}
+			if isDiffOutput(content) {
+				// Diff output has its own ANSI coloring and box drawing - render
+				// it directly without dim wrapper or aggressive truncation.
+				lines := strings.Split(content, "\n")
+				const maxDiffLines = 60
+				if len(lines) > maxDiffLines {
+					extra := len(lines) - maxDiffLines
+					lines = lines[:maxDiffLines]
+					lines = append(lines,
+						dimStyle.Render(fmt.Sprintf("  \u2516 \u2026 %d more line(s) \u2026 \u2516", extra)))
+				}
+				for _, l := range lines {
+					m.lines = append(m.lines, "  "+l)
+				}
+			} else {
+				m.lines = append(m.lines, dimStyle.Render(indentResult(content)))
+			}
 			m.syncViewport()
 			cmds = append(cmds, listenForEvent(m.streamChan))
 
@@ -941,15 +1022,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.sessionPromptTokens += msg.Usage.PromptTokens
 				m.sessionCompletionTokens += msg.Usage.CompletionTokens
 				m.sessionCalls++
-				cmds = append(cmds, fetchBalanceCmd(m.apiKey))
+				if time.Since(m.lastBalanceFetch) > time.Minute {
+					m.lastBalanceFetch = time.Now()
+					cmds = append(cmds, fetchBalanceCmd(m.apiKey))
+				}
 			}
 			if m.dreaming {
 				m.status = "💭 pausing..."
 				m.syncViewport()
 				cmds = append(cmds, dreamPause())
 			} else {
-				// Offer feedback rating after every real (non-dream) response.
-				if !wasDream && m.sessionCalls > 0 {
+				// Offer feedback rating only after substantive responses
+				// (tool use or response longer than 80 chars), not trivial replies.
+				substantive := m.turnHadTools || len([]rune(m.lastAssistantResp)) > 80
+				if !wasDream && m.sessionCalls > 0 && substantive {
 					m.waitingFeedback = true
 					m.feedbackLineIdx = len(m.lines)
 					m.lines = append(m.lines,
@@ -1004,6 +1090,12 @@ func (m *model) commitStreamLine() {
 func (m *model) syncViewport() {
 	if !m.ready {
 		return
+	}
+	// Cap display lines to prevent unbounded memory growth in long sessions.
+	const maxDisplayLines = 3000
+	const keepDisplayLines = 2500
+	if len(m.lines) > maxDisplayLines {
+		m.lines = m.lines[len(m.lines)-keepDisplayLines:]
 	}
 	// Shrink viewport when the slash menu is occupying vertical space.
 	vpH := m.height - fixedHeight - m.menuExtraHeight()
@@ -1106,7 +1198,7 @@ func (m model) View() string {
 
 	var header string
 	if m.dreaming || m.isDream {
-		header = dreamHeaderStyle.Render("💭 tinkerbaj — Dream Mode")
+		header = dreamHeaderStyle.Render("💭 tinkerbot — Dream Mode")
 	} else {
 		p := m.currentProfile
 		if p == nil {
@@ -1119,7 +1211,7 @@ func (m model) View() string {
 		if m.settings != nil && m.settings.Thinking {
 			modelTag += " 💭 " + m.settings.ThinkingEffort
 		}
-		header = headerStyle.Render(fmt.Sprintf("%s tinkerbaj  ·  %s  ·  %s", p.Emoji, p.DisplayName, modelTag))
+		header = headerStyle.Render(fmt.Sprintf("%s tinkerbot  ·  %s  ·  %s", p.Emoji, p.DisplayName, modelTag))
 	}
 
 	vp := vpBorderStyle.
@@ -1245,11 +1337,15 @@ func (m model) execSlashCommand(v string, cmds *[]tea.Cmd) model {
 		}
 		m.syncViewport()
 
-	case v == "/dream":
+	case v == "/dream" || strings.HasPrefix(v, "/dream "):
 		if !m.streaming {
 			if !m.dreaming {
 				m.dreaming = true
 				m.dreamCycle = 0
+				m.dreamMaxCycles = 0
+				if len(parts) >= 2 {
+					fmt.Sscanf(parts[1], "%d", &m.dreamMaxCycles)
+				}
 				var cmd tea.Cmd
 				m, cmd = startNextDream(m)
 				*cmds = append(*cmds, cmd)
@@ -1296,13 +1392,25 @@ func (m model) execSlashCommand(v string, cmds *[]tea.Cmd) model {
 	case strings.HasPrefix(v, "/skill"):
 		if len(parts) < 2 {
 			m.lines = append(m.lines, "",
-				errStyle.Render("  Usage: /skill <name>  ·  type /skills to list all"))
+				errStyle.Render("  Usage: /skill <name> [args]  ·  type /skills to list all"))
 			m.syncViewport()
 		} else {
 			name := parts[1]
+			args := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(v, "/skill"), " "+name))
 			if sk, ok := GetSkill(name); ok {
+				// Substitute {{args}} placeholder, or append args as context if no placeholder.
+				prompt := sk.Prompt
+				if strings.Contains(prompt, "{{args}}") {
+					prompt = strings.ReplaceAll(prompt, "{{args}}", args)
+				} else if args != "" {
+					prompt = prompt + "\n\nContext: " + args
+				}
+				label := sk.Name
+				if args != "" {
+					label += dimStyle.Render("  "+args)
+				}
 				m.lines = append(m.lines, "",
-					skillLabelStyle.Render("⚡ Skill: ")+sk.Name+dimStyle.Render("  — "+sk.Desc))
+					skillLabelStyle.Render("⚡ Skill: ")+label+dimStyle.Render("  — "+sk.Desc))
 				m.isDream = false
 				m.streaming = true
 				m.status = "running skill..."
@@ -1310,7 +1418,7 @@ func (m model) execSlashCommand(v string, cmds *[]tea.Cmd) model {
 				m.streamChan = ch
 				ctx, cancel := context.WithCancel(context.Background())
 				m.cancelStream = cancel
-				go m.agent.ChatStream(ctx, sk.Prompt, ch)
+				go m.agent.ChatStream(ctx, prompt, ch)
 				m.syncViewport()
 				*cmds = append(*cmds, listenForEvent(ch))
 			} else {
@@ -1334,6 +1442,15 @@ func (m model) execSlashCommand(v string, cmds *[]tea.Cmd) model {
 		}
 		m.syncViewport()
 
+	case v == "/export":
+		filename := "conversation_" + time.Now().Format("2006-01-02_15-04-05") + ".md"
+		if err := exportConversation(m.lines, filename); err != nil {
+			m.lines = append(m.lines, errStyle.Render("  export failed: "+err.Error()))
+		} else {
+			m.lines = append(m.lines, dimStyle.Render("  💾 conversation exported → "+filename))
+		}
+		m.syncViewport()
+
 	case v == "/reflect":
 		if m.streaming {
 			m.lines = append(m.lines, errStyle.Render("  Cannot reflect while streaming."))
@@ -1353,19 +1470,47 @@ func (m model) execSlashCommand(v string, cmds *[]tea.Cmd) model {
 		m.lines = append(append(m.lines, ""), memoryLines()...)
 		m.syncViewport()
 
+	case v == "/memory clear":
+		if err := ClearMemory(); err != nil {
+			m.lines = append(m.lines, errStyle.Render("  memory clear failed: "+err.Error()))
+		} else {
+			m.lines = append(m.lines, "",
+				dimStyle.Render("  ─── memory cleared — lessons and feedback wiped ───"))
+		}
+		m.syncViewport()
+
 	case v == "/clear":
 		m.agent.SwitchProfile(m.currentProfile) // reset history, keep current profile
 		m.dreaming = false
+		m.sessionPromptTokens = 0
+		m.sessionCompletionTokens = 0
+		m.sessionCalls = 0
+		m.lastBalanceFetch = time.Time{}
 		m.lines = append(m.lines, "",
 			dimStyle.Render("  ─── conversation cleared ───"),
 		)
 		m.syncViewport()
 
+	case v == "/kanban clear-done":
+		if kanbanStore == nil {
+			m.lines = append(m.lines, errStyle.Render("  error: kanban not available"))
+		} else {
+			done := kanbanStore.ListTasks(statusDone)
+			for _, t := range done {
+				_ = kanbanStore.DeleteTask(t.ID)
+			}
+			_ = kanbanStore.Flush()
+			m.lines = append(m.lines, "",
+				dimStyle.Render(fmt.Sprintf("  ─── cleared %d done task(s) ───", len(done))))
+		}
+		m.syncViewport()
+
 	case v == "/kanban":
-		m.lines = append(m.lines, "",
-			dimStyle.Render("  Kanban board opened"),
-			dimStyle.Render("  http://localhost:7373/kanban/"),
-		)
+		url := "http://localhost" + kanbanPort + "/kanban/"
+		m.lines = append(m.lines, "", dimStyle.Render("  Kanban board: "+url))
+		if err := openInBrowser(url); err != nil {
+			m.lines = append(m.lines, errStyle.Render("  Failed to open browser: "+err.Error()))
+		}
 		m.syncViewport()
 
 	case v == "/help":
@@ -1480,7 +1625,7 @@ func skillListLines() []string {
 		)
 	}
 	lines = append(lines, "",
-		dimStyle.Render("  Usage: /skill <name>   e.g. /skill code-review"),
+		dimStyle.Render("  Usage: /skill <name> [args]   e.g. /skill code-review  or  /skill explain cmd/agent.go"),
 		dimStyle.Render("  Custom skills: drop a .md file into skills/ directory"),
 	)
 	return lines
@@ -1576,7 +1721,7 @@ func helpLines() []string {
 		assistantLabelStyle.Render("  Keyboard shortcuts"),
 		dimStyle.Render("  Enter       send message"),
 		dimStyle.Render("  /           open command menu"),
-		dimStyle.Render("  ↑ ↓         navigate menu"),
+		dimStyle.Render("  ↑ ↓         navigate menu  (when idle: browse input history)"),
 		dimStyle.Render("  Tab         autocomplete selected command"),
 		dimStyle.Render("  Esc         close menu"),
 		dimStyle.Render("  Ctrl+D      toggle dream mode"),
@@ -1599,19 +1744,22 @@ func helpLines() []string {
 		dimStyle.Render("  /agent <name>         switch to a specialist agent"),
 		dimStyle.Render("                         (default, go, frontend, react, seo, designer,"),
 		dimStyle.Render("                          devops, security, python, leadresearch, trip, chess)"),
-		dimStyle.Render("  /dream                start / stop dream mode"),
+		dimStyle.Render("  /dream                start / stop dream mode (runs until Ctrl+D)"),
+		dimStyle.Render("  /dream <N>            run exactly N dream cycles then stop"),
 		dimStyle.Render("  /screenshot <url>     take a screenshot of a URL"),
 		dimStyle.Render("  /readpage <url>       screenshot + OCR a web page"),
 		dimStyle.Render("  /copy                 copy the last response to clipboard"),
+		dimStyle.Render("  /export               save full conversation to conversation_<timestamp>.md"),
 		dimStyle.Render("  /reflect              reflect on this session and save lessons to memory/"),
 		dimStyle.Render("  /memory               show stored lessons and feedback stats"),
+		dimStyle.Render("  /memory clear         wipe all stored lessons and feedback"),
 		dimStyle.Render("  /clear                clear conversation history"),
 		dimStyle.Render("  /lofi                 open a random lofi YouTube video in your browser"),
 		dimStyle.Render("  /help                 show this help"),
 		"",
 		assistantLabelStyle.Render("  Skills"),
 		dimStyle.Render("  /skills               list all available skills"),
-		dimStyle.Render("  /skill <name>         invoke a skill (runs its prompt through the AI)"),
+		dimStyle.Render("  /skill <name> [args]  invoke a skill; args are passed via {{args}} or appended as context"),
 		dimStyle.Render("  built-in skills:      code-review, fix, test, explain, docs,"),
 		dimStyle.Render("                        optimize, security, refactor, git-summary, scaffold"),
 		dimStyle.Render("  custom skills:        drop a .md file in skills/ directory"),
@@ -1769,6 +1917,28 @@ func memoryLines() []string {
 		dimStyle.Render(fmt.Sprintf("  stored in   %s  and  %s", lessonsFile, feedbackFile)),
 	)
 	return lines
+}
+
+// ── conversation export ────────────────────────────────────────────────────────
+
+var ansiEscRe = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+
+func stripANSI(s string) string {
+	return ansiEscRe.ReplaceAllString(s, "")
+}
+
+func exportConversation(lines []string, filename string) error {
+	var sb strings.Builder
+	sb.WriteString("# Conversation Export\n\n")
+	for _, line := range lines {
+		sb.WriteString(stripANSI(line) + "\n")
+	}
+	return os.WriteFile(filename, []byte(sb.String()), 0o644)
+}
+
+// isDiffOutput detects whether a tool result contains a file diff box.
+func isDiffOutput(s string) bool {
+	return len(s) > 4 && (s[0] == 0xe2 && s[1] == 0x94 && s[2] == 0x8c)
 }
 
 func indentResult(s string) string {

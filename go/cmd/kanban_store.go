@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"sync"
 	"time"
 )
@@ -76,20 +77,6 @@ func (s *KanbanStore) load() {
 			s.nextID = idNum + 1
 		}
 	}
-}
-
-func (s *KanbanStore) save() error {
-	s.mu.RLock()
-	list := make([]*Task, 0, len(s.tasks))
-	for _, t := range s.tasks {
-		list = append(list, t)
-	}
-	s.mu.RUnlock()
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(s.filePath, data, 0o644)
 }
 
 // AddComment appends a comment to an existing task.
@@ -203,14 +190,7 @@ func (s *KanbanStore) ListTasks(status ...StatusKind) []*Task {
 			}
 		}
 	}
-	// Sort by created date ascending
-	for i := 0; i < len(out); i++ {
-		for j := i + 1; j < len(out); j++ {
-			if out[i].CreatedAt.After(out[j].CreatedAt) {
-				out[i], out[j] = out[j], out[i]
-			}
-		}
-	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
 	return out
 }
 

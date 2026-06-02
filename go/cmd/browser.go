@@ -216,7 +216,7 @@ func fetchPageText(url string) string {
 	opts, err := allocOptions(true)
 	if err != nil {
 		// No browser — fall back to raw HTTP.
-		return toolHTTPGet(url)
+		return toolHTTPGet(url, "", "", "")
 	}
 
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
@@ -235,7 +235,7 @@ func fetchPageText(url string) string {
 		chromedp.Evaluate(`document.body.innerText`, &text),
 	); err != nil {
 		// Browser failed — fall back to raw HTTP.
-		return toolHTTPGet(url)
+		return toolHTTPGet(url, "", "", "")
 	}
 
 	text = strings.TrimSpace(text)

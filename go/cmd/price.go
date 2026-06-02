@@ -119,12 +119,27 @@ func formatPrice(s string) string {
 		return s
 	}
 	if v >= 1000 {
-		return fmt.Sprintf("%.0f", v)
+		return addCommas(fmt.Sprintf("%.0f", v))
 	}
 	if v >= 1 {
 		return fmt.Sprintf("%.2f", v)
 	}
 	return fmt.Sprintf("%.4f", v)
+}
+
+func addCommas(s string) string {
+	n := len(s)
+	if n <= 3 {
+		return s
+	}
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (n-i)%3 == 0 {
+			b.WriteRune(',')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
 }
 
 func formatPct(f float64) string {

@@ -6,12 +6,22 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
 )
 
-const kanbanPort = ":7373"
+// kanbanPort is configurable via KANBAN_PORT env var (default 7373).
+var kanbanPort = func() string {
+	if p := os.Getenv("KANBAN_PORT"); p != "" {
+		if !strings.HasPrefix(p, ":") {
+			return ":" + p
+		}
+		return p
+	}
+	return ":7373"
+}()
 
 var (
 	kanbanStore     *KanbanStore
@@ -47,22 +57,24 @@ func StartKanbanServer() {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain")
-		fmt.Fprintf(w, "tinkerbaj is running\n\nKanban board: http://localhost%s/kanban/\n", kanbanPort)
+		fmt.Fprintf(w, "tinkerbot is running\n\nKanban board: http://localhost%s/kanban/\n", kanbanPort)
 	})
+
+	// Bind the port synchronously so a "port in use" error is visible at startup.
+	ln, err := net.Listen("tcp", kanbanPort)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "  ✗ Kanban: port %s in use — set KANBAN_PORT env var to override\n", kanbanPort)
+		log.Printf("Kanban server: failed to listen on %s: %v", kanbanPort, err)
+		return
+	}
 
 	kanbanServer = &http.Server{
 		Addr:    kanbanPort,
 		Handler: mux,
 	}
 
-	// Start in background
+	log.Printf("Kanban board: http://localhost%s/kanban/", kanbanPort)
 	go func() {
-		ln, err := net.Listen("tcp", kanbanPort)
-		if err != nil {
-			log.Printf("Kanban server: failed to listen on %s: %v", kanbanPort, err)
-			return
-		}
-		log.Printf("Kanban board: http://localhost%s/kanban/", kanbanPort)
 		if err := kanbanServer.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("Kanban server error: %v", err)
 		}

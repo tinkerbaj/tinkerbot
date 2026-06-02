@@ -21,7 +21,7 @@
    - `lead_*.csv`, `lead_*.md`, `marketing_*.md` → `../docs/leads/`
    - `seo_report_*.md`, `seo_report_*.pdf` → `../docs/seo/`
    - `project_health_*.md`, `sitemap.xml` → `../docs/`
-   - `tinkerbaj.exe`, `tinkerbaj_test.exe`, `cmd.exe` → `../bin/`
+   - `tinkerbot.exe`, `tinkerbot_test.exe`, `cmd.exe` → `../bin/`
 
 2. **Directories relocated** out of Go module root:
    - `chess/` → `../html/chess/` (it's a standalone web app)

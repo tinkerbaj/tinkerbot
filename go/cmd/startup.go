@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -15,7 +16,38 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
+// ── weather location (overridable via env vars) ────────────────────────────────
+
+var (
+	weatherLat  = 43.8563 // WEATHER_LAT
+	weatherLon  = 18.4131 // WEATHER_LON
+	weatherCity = "Sarajevo" // WEATHER_CITY
+)
+
+// InitWeatherLocation reads WEATHER_LAT / WEATHER_LON / WEATHER_CITY from
+// env and overrides the defaults. Call once at startup after loading .env.
+func InitWeatherLocation() {
+	if s := os.Getenv("WEATHER_LAT"); s != "" {
+		var v float64
+		if _, err := fmt.Sscanf(s, "%f", &v); err == nil {
+			weatherLat = v
+		}
+	}
+	if s := os.Getenv("WEATHER_LON"); s != "" {
+		var v float64
+		if _, err := fmt.Sscanf(s, "%f", &v); err == nil {
+			weatherLon = v
+		}
+	}
+	if s := os.Getenv("WEATHER_CITY"); s != "" {
+		weatherCity = s
+	}
+}
+
 // ── message types ─────────────────────────────────────────────────────────────
+
+// weatherRefreshMsg triggers a periodic weather re-fetch.
+type weatherRefreshMsg struct{}
 
 type weatherMsg struct {
 	temp        float64
@@ -38,16 +70,22 @@ type weatherTickMsg struct{}
 
 // ── commands ──────────────────────────────────────────────────────────────────
 
+// scheduleWeatherRefresh returns a Cmd that fires a weatherRefreshMsg after 30 min.
+func scheduleWeatherRefresh() tea.Cmd {
+	return tea.Tick(30*time.Minute, func(_ time.Time) tea.Msg { return weatherRefreshMsg{} })
+}
+
 func fetchWeatherCmd() tea.Cmd {
 	return func() tea.Msg {
 		c := &http.Client{Timeout: 10 * time.Second}
-		resp, err := c.Get(
-			"https://api.open-meteo.com/v1/forecast" +
-				"?latitude=43.8563&longitude=18.4131" +
-				"&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
-				"&daily=precipitation_probability_max" +
-				"&timezone=Europe%2FSarajevo&forecast_days=1",
-		)
+		resp, err := c.Get(fmt.Sprintf(
+			"https://api.open-meteo.com/v1/forecast"+
+				"?latitude=%.4f&longitude=%.4f"+
+				"&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"+
+				"&daily=precipitation_probability_max"+
+				"&timezone=auto&forecast_days=1",
+			weatherLat, weatherLon,
+		))
 		if err != nil {
 			return weatherMsg{err: err}
 		}
@@ -88,15 +126,16 @@ func fetchWeatherCmd() tea.Cmd {
 
 func fetchNewsCmd() tea.Cmd {
 	return func() tea.Msg {
-		// Primary: headless CloakBrowser — renders the actual page, bypasses bot checks.
-		opts, err := allocOptions(true)
-		if err == nil {
-			if msg := fetchNewsViaBrowser(opts); len(msg.headlines) > 0 {
-				return msg
-			}
+		// Primary: fast RSS — works without a browser and has no startup cost.
+		if msg := fetchNewsViaRSS(); len(msg.headlines) > 0 {
+			return msg
 		}
-		// Fallback: direct RSS fetch if no browser is available.
-		return fetchNewsViaRSS()
+		// Fallback: headless browser for pages that require JavaScript.
+		opts, err := allocOptions(true)
+		if err != nil {
+			return fetchNewsViaRSS() // return whatever RSS got, even empty
+		}
+		return fetchNewsViaBrowser(opts)
 	}
 }
 
@@ -305,7 +344,7 @@ func buildWeatherBlock(w weatherMsg, frame int) []string {
 	iconStyle := lipgloss.NewStyle().Foreground(col).Bold(true)
 
 	info := []string{
-		swCityStyle.Render("Sarajevo") + swHeaderStyle.Render("  ·  "+time.Now().Format("Monday, 02 Jan")),
+		swCityStyle.Render(weatherCity) + swHeaderStyle.Render("  ·  "+time.Now().Format("Monday, 02 Jan")),
 		swValueStyle.Render(fmt.Sprintf("🌡  %.0f°C", w.temp)) + swHeaderStyle.Render(fmt.Sprintf("  feels %.0f°C", w.feelsLike)),
 		swValueStyle.Render(fmt.Sprintf("💨  %.0f km/h", w.windSpeed)),
 		swValueStyle.Render(fmt.Sprintf("🌤  %s", w.description)),

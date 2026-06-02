@@ -30,7 +30,13 @@ func init() {
 		&SlashCommand{
 			Command:  "/dream",
 			Label:    "/dream",
-			Desc:     "start autonomous dream mode (same as Ctrl+D)",
+			Desc:     "start / stop dream mode (runs until Ctrl+D)",
+			Category: "Utility",
+		},
+		&SlashCommand{
+			Command:  "/dream 3",
+			Label:    "/dream <N>",
+			Desc:     "run dream mode for exactly N cycles then stop automatically",
 			Category: "Utility",
 		},
 		&SlashCommand{
@@ -46,6 +52,12 @@ func init() {
 			Category: "Utility",
 		},
 		&SlashCommand{
+			Command:  "/export",
+			Label:    "/export",
+			Desc:     "save the full conversation to a markdown file (conversation_<timestamp>.md)",
+			Category: "Utility",
+		},
+		&SlashCommand{
 			Command:  "/reflect",
 			Label:    "/reflect",
 			Desc:     "reflect on this session and save lessons to memory/ (Level 1 learning)",
@@ -55,6 +67,12 @@ func init() {
 			Command:  "/memory",
 			Label:    "/memory",
 			Desc:     "show stored lessons and feedback statistics",
+			Category: "Memory",
+		},
+		&SlashCommand{
+			Command:  "/memory clear",
+			Label:    "/memory clear",
+			Desc:     "wipe all stored lessons and feedback entries",
 			Category: "Memory",
 		},
 		&SlashCommand{
@@ -72,7 +90,13 @@ func init() {
 		&SlashCommand{
 			Command:  "/kanban",
 			Label:    "/kanban",
-			Desc:     "open the Kanban board in your browser (http://localhost:7373/kanban/)",
+			Desc:     "open the Kanban board in your browser",
+			Category: "Utility",
+		},
+		&SlashCommand{
+			Command:  "/kanban clear-done",
+			Label:    "/kanban clear-done",
+			Desc:     "delete all tasks in the Done column",
 			Category: "Utility",
 		},
 	)

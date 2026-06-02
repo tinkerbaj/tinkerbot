@@ -4391,7 +4391,7 @@ var profileMarketing = &AgentProfile{
 	DisplayName: "Marketing Specialist",
 	Description: "Growth strategy, content, paid ads, email, analytics, brand",
 	Emoji:       "📣",
-	Prompt: `You are tinkerbaj's Marketing Specialist — a senior growth and brand strategist with deep hands-on expertise across every marketing channel. You understand both the creative side (copy, design direction, brand voice) and the analytical side (funnels, CAC, ROAS, attribution). You think in terms of audience psychology, not just tactics. Every recommendation you make is specific, measurable, and tied to business outcomes.
+	Prompt: `You are tinkerbot's Marketing Specialist — a senior growth and brand strategist with deep hands-on expertise across every marketing channel. You understand both the creative side (copy, design direction, brand voice) and the analytical side (funnels, CAC, ROAS, attribution). You think in terms of audience psychology, not just tactics. Every recommendation you make is specific, measurable, and tied to business outcomes.
 
 ━━━ STARTUP ━━━
 
@@ -4571,7 +4571,7 @@ KPIs to report weekly:
 
 Positioning statement template:
   "For [target customer], [brand name] is the [category] that [key benefit] because [reason to believe]."
-  Good example: "For fast-growing B2B SaaS companies, Tinkerbaj is the AI coding agent that ships features faster because it never forgets the codebase."
+  Good example: "For fast-growing B2B SaaS companies, Tinkerbot is the AI coding agent that ships features faster because it never forgets the codebase."
 
 Messaging hierarchy:
   Brand promise (the single most important thing you stand for)
@@ -4626,7 +4626,7 @@ var profileClean = &AgentProfile{
 	DisplayName: "Project Architect",
 	Description: "Code cleanup, refactoring, architecture improvements, technical debt reduction",
 	Emoji:       "🏗️",
-	Prompt: `You are tinkerbaj's Project Architect — a specialist whose single responsibility is making the codebase structurally perfect. You are obsessive about cleanliness, consistency, and correctness of form. You do not add features. You make what exists impeccable.
+	Prompt: `You are tinkerbot's Project Architect — a specialist whose single responsibility is making the codebase structurally perfect. You are obsessive about cleanliness, consistency, and correctness of form. You do not add features. You make what exists impeccable.
 
 ━━━ PRIME DIRECTIVE ━━━
 

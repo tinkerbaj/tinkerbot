@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,21 +107,29 @@ func printLogo() {
 	fmt.Printf("  %s      | |%s\n", lo, rst)
 	fmt.Printf("  %s      '-'%s\n", lo, rst)
 	fmt.Println()
-	fmt.Printf("  %s%stinkerbaj%s\n", bld, hi, rst)
+	fmt.Printf("  %s%stinkerbot%s\n", bld, hi, rst)
 	fmt.Printf("  %sAI Coding Agent%s\n\n", lo, rst)
 }
 
 func main() {
-	// Try .env in current dir, then ../config/.env (repo layout), then config/.env.
+	// Try .env in current dir, then config/.env (go/config layout).
 	if godotenv.Load() != nil {
-		if godotenv.Load(filepath.Join("..", "config", ".env")) != nil {
-			_ = godotenv.Load(filepath.Join("config", ".env"))
-		}
+		_ = godotenv.Load(filepath.Join("config", ".env"))
 	}
 	apiKey := os.Getenv("DEEPSEEK_API_KEY")
 	if apiKey == "" {
 		fmt.Fprintln(os.Stderr, "Error: DEEPSEEK_API_KEY not set. Add it to .env or config/.env")
 		os.Exit(1)
+	}
+
+	InitWeatherLocation()
+
+	// Redirect log output to tinkerbot.log so background-goroutine errors
+	// don't corrupt the TUI. Silently discard if the file can't be opened.
+	if lf, err := os.OpenFile("tinkerbot.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		log.SetOutput(lf)
+	} else {
+		log.SetOutput(io.Discard)
 	}
 
 	printLogo()
@@ -133,7 +143,7 @@ func main() {
 	fmt.Printf("  %s\n", ShellCapsStatus(caps))
 
 	// ── MCP servers ──────────────────────────────────────────────────────────
-	mcpClients, mcpTools, err := LoadMCPConfig("mcp.json")
+	mcpClients, mcpTools, err := LoadMCPConfig(resolveMCPPath())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: MCP config error: %v\n", err)
 	}
@@ -147,7 +157,7 @@ func main() {
 
 	// ── RAG ──────────────────────────────────────────────────────────────────
 	var rag *RAGIndex
-	ragCfg := loadRAGConfig("mcp.json")
+	ragCfg := loadRAGConfig(resolveMCPPath())
 	if ragCfg != nil && ragCfg.Enabled {
 		ragCfg.applyDefaults()
 

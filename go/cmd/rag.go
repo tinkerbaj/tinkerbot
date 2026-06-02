@@ -882,9 +882,15 @@ func (r *RAGIndex) IndexDirectory(ctx context.Context, dir string, progress func
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "node_modules", "vendor", ".rag", "dist", "build", "__pycache__":
+			case ".git", "node_modules", "vendor", ".rag", "dist", "build", "__pycache__",
+				"memory", "wallpapers":
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		// Skip runtime/noise files that change every session.
+		name := d.Name()
+		if name == "kanban_tasks.json" || strings.HasSuffix(name, ".log") {
 			return nil
 		}
 		if extSet[filepath.Ext(path)] {

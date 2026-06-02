@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,38 +34,37 @@ type FeedbackEntry struct {
 	Agent      string    `json:"agent"`
 }
 
+// ── in-memory cache ────────────────────────────────────────────────────────
+
+var memCacheMu sync.RWMutex
+var memLessons []Lesson
+var memFeedback []FeedbackEntry
+var memCacheLoaded bool
+
 func ensureMemoryDir() error {
 	return os.MkdirAll(memoryDir, 0o755)
 }
 
-// AppendLesson appends one lesson to lessons.jsonl.
-func AppendLesson(l Lesson) error {
-	if err := ensureMemoryDir(); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(lessonsFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return json.NewEncoder(f).Encode(l)
+// invalidateMemCache marks the in-memory cache as stale.
+func invalidateMemCache() {
+	memCacheMu.Lock()
+	memCacheLoaded = false
+	memCacheMu.Unlock()
 }
 
-// AppendFeedback appends one feedback entry to feedback.jsonl.
-func AppendFeedback(e FeedbackEntry) error {
-	if err := ensureMemoryDir(); err != nil {
-		return err
+// ensureMemCacheLoaded reads lessons and feedback from disk if not already loaded.
+func ensureMemCacheLoaded() {
+	memCacheMu.Lock()
+	defer memCacheMu.Unlock()
+	if memCacheLoaded {
+		return
 	}
-	f, err := os.OpenFile(feedbackFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return json.NewEncoder(f).Encode(e)
+	memLessons = readAllLessons()
+	memFeedback = readAllFeedback()
+	memCacheLoaded = true
 }
 
-// LoadRecentLessons reads the last n lessons from lessons.jsonl.
-func LoadRecentLessons(n int) []Lesson {
+func readAllLessons() []Lesson {
 	f, err := os.Open(lessonsFile)
 	if err != nil {
 		return nil
@@ -78,27 +78,94 @@ func LoadRecentLessons(n int) []Lesson {
 			all = append(all, l)
 		}
 	}
+	return all
+}
+
+func readAllFeedback() []FeedbackEntry {
+	f, err := os.Open(feedbackFile)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	cutoff := time.Now().AddDate(0, 0, -90)
+	var all []FeedbackEntry
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var e FeedbackEntry
+		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Timestamp.After(cutoff) {
+			all = append(all, e)
+		}
+	}
+	return all
+}
+
+// AppendLesson appends one lesson to lessons.jsonl, skipping exact duplicates.
+func AppendLesson(l Lesson) error {
+	ensureMemCacheLoaded()
+	// Deduplicate: skip if the same content already exists.
+	norm := strings.ToLower(strings.TrimSpace(l.Content))
+	memCacheMu.RLock()
+	for _, existing := range memLessons {
+		if strings.ToLower(strings.TrimSpace(existing.Content)) == norm {
+			memCacheMu.RUnlock()
+			return nil
+		}
+	}
+	memCacheMu.RUnlock()
+
+	if err := ensureMemoryDir(); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(lessonsFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := json.NewEncoder(f).Encode(l); err != nil {
+		return err
+	}
+	invalidateMemCache()
+	return nil
+}
+
+// AppendFeedback appends one feedback entry to feedback.jsonl.
+func AppendFeedback(e FeedbackEntry) error {
+	// Truncate before storing to keep file size manageable.
+	e.UserPrompt = memTruncate(e.UserPrompt, 500)
+	e.Response = memTruncate(e.Response, 1000)
+	if err := ensureMemoryDir(); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(feedbackFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := json.NewEncoder(f).Encode(e); err != nil {
+		return err
+	}
+	invalidateMemCache()
+	return nil
+}
+
+// LoadRecentLessons returns the last n lessons, using the in-memory cache.
+func LoadRecentLessons(n int) []Lesson {
+	ensureMemCacheLoaded()
+	memCacheMu.RLock()
+	all := memLessons
+	memCacheMu.RUnlock()
 	if len(all) > n {
 		return all[len(all)-n:]
 	}
 	return all
 }
 
-// LoadRecentFeedback reads the last n feedback entries from feedback.jsonl.
+// LoadRecentFeedback returns the last n feedback entries, using the in-memory cache.
 func LoadRecentFeedback(n int) []FeedbackEntry {
-	f, err := os.Open(feedbackFile)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	var all []FeedbackEntry
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		var e FeedbackEntry
-		if json.Unmarshal(sc.Bytes(), &e) == nil {
-			all = append(all, e)
-		}
-	}
+	ensureMemCacheLoaded()
+	memCacheMu.RLock()
+	all := memFeedback
+	memCacheMu.RUnlock()
 	if len(all) > n {
 		return all[len(all)-n:]
 	}
@@ -158,8 +225,11 @@ func FormatMemoryContext(lessons []Lesson, feedback []FeedbackEntry) string {
 
 // MemoryStats returns a short human-readable summary of stored memory.
 func MemoryStats() string {
-	lessons := LoadRecentLessons(9999)
-	feedback := LoadRecentFeedback(9999)
+	ensureMemCacheLoaded()
+	memCacheMu.RLock()
+	lessons := memLessons
+	feedback := memFeedback
+	memCacheMu.RUnlock()
 	good, bad := 0, 0
 	for _, f := range feedback {
 		switch f.Rating {
@@ -170,6 +240,21 @@ func MemoryStats() string {
 		}
 	}
 	return fmt.Sprintf("%d lessons · %d👍 %d👎 feedback entries", len(lessons), good, bad)
+}
+
+// ClearMemory truncates both memory files and invalidates the cache.
+func ClearMemory() error {
+	if err := ensureMemoryDir(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(lessonsFile, nil, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(feedbackFile, nil, 0o644); err != nil {
+		return err
+	}
+	invalidateMemCache()
+	return nil
 }
 
 func memTruncate(s string, n int) string {

@@ -71,7 +71,7 @@ func kanbanPageHTML(store *KanbanStore, activity string) string {
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>tinkerbaj &middot; Kanban</title>
+<title>tinkerbot &middot; Kanban</title>
 <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet"/>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
@@ -82,7 +82,7 @@ func kanbanPageHTML(store *KanbanStore, activity string) string {
 <div class="flex items-center justify-between mb-8">
   <div class="flex items-center gap-3">
     <span style="color:hsl(var(--p))">%s</span>
-    <span class="text-2xl font-black tracking-tight glow-header" style="color:hsl(var(--p))">tinkerbaj</span>
+    <span class="text-2xl font-black tracking-tight glow-header" style="color:hsl(var(--p))">tinkerbot</span>
     <span class="text-lg font-light opacity-40">&middot; Kanban</span>
     <span class="badge badge-outline badge-xs opacity-40 ml-1">v1</span>
   </div>
@@ -136,7 +136,7 @@ func kanbanPageHTML(store *KanbanStore, activity string) string {
 </dialog>
 
 <div class="text-center mt-12 pb-6 text-xs opacity-25">
-  tinkerbaj &middot; Kanban &middot; auto-saved to <code>kanban_tasks.json</code>
+  tinkerbot &middot; Kanban &middot; auto-saved to <code>kanban_tasks.json</code>
 </div>
 </body></html>`,
 		css,

@@ -16,6 +16,12 @@ target/
 .env.local
 .env.*.local
 config/.env
+config/.env.local
+config/.env.*.local
+
+# ── Config overrides (local machine-specific) ────────────────────────────────
+config/settings.json
+config/shell_caps.json
 
 # ── IDE / Editor ────────────────────────────────────────────────────────────
 .idea/
@@ -55,5 +61,5 @@ temp/
 
 # Go default build artifact
 cmd.exe
-tinkerbaj.exe
+tinkerbot.exe
 *.test.exe

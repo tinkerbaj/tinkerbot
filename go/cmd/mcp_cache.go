@@ -28,14 +28,25 @@ type mcpCachedServer struct {
 	Tools int    `json:"tools"`
 }
 
+// resolveMCPPath returns the first mcp.json path that exists:
+// "mcp.json" in cwd, then "config/mcp.json".
+func resolveMCPPath() string {
+	for _, p := range []string{"mcp.json", filepath.Join("config", "mcp.json")} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return "mcp.json"
+}
+
 // mcpConfigHash hashes mcp.json plus any discovered Claude config file so that
 // cache invalidation catches changes from either source.
 // extraPaths are read and included in the hash (used for Claude plugin files).
 func mcpConfigHash(extraPaths ...string) (string, error) {
 	h := sha256.New()
 
-	// Hash mcp.json itself.
-	data, err := os.ReadFile("mcp.json")
+	// Hash the resolved mcp.json.
+	data, err := os.ReadFile(resolveMCPPath())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil

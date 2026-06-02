@@ -19,10 +19,12 @@ type Skill struct {
 var builtinSkills = []*Skill{
 	{
 		Name: "code-review",
-		Desc: "review current code for bugs, security, and improvements",
-		Prompt: `Do a thorough code review of the files in the current directory.
+		Desc: "review code for bugs, security, and improvements — pass a file/dir as arg",
+		Prompt: `Focus: {{args}}
 
-Read the relevant source files, then check for:
+Do a thorough code review of the relevant source files.
+
+Read the files, then check for:
 - Logic bugs and edge cases
 - Security vulnerabilities (injection, auth flaws, data exposure)
 - Performance issues (unnecessary allocations, N+1 queries, slow algorithms)
@@ -32,8 +34,10 @@ Report findings with file and line references. Fix any critical bugs you find.`,
 	},
 	{
 		Name: "fix",
-		Desc: "find and fix bugs in the current codebase",
-		Prompt: `Find and fix bugs in the current codebase.
+		Desc: "find and fix bugs — pass a file or description as arg",
+		Prompt: `Focus: {{args}}
+
+Find and fix bugs in the relevant source files.
 
 1. List the directory and read the main source files
 2. Identify bugs, panics, crashes, or incorrect behavior
@@ -42,8 +46,10 @@ Report findings with file and line references. Fix any critical bugs you find.`,
 	},
 	{
 		Name: "test",
-		Desc: "write unit tests for the current code",
-		Prompt: `Write comprehensive unit tests for the current codebase.
+		Desc: "write unit tests — pass a file or function as arg",
+		Prompt: `Focus: {{args}}
+
+Write comprehensive unit tests for the relevant code.
 
 1. Read the source files to understand what needs testing
 2. Identify the most important functions and tricky edge cases
@@ -52,10 +58,12 @@ Report findings with file and line references. Fix any critical bugs you find.`,
 	},
 	{
 		Name: "explain",
-		Desc: "explain what the current codebase does",
-		Prompt: `Read the current project files and give me a clear explanation of:
+		Desc: "explain code — pass a file, function, or topic as arg",
+		Prompt: `Focus: {{args}}
 
-1. What this project does (high-level purpose)
+Read the relevant project files and give a clear explanation of:
+
+1. What this code does (high-level purpose)
 2. How the key components fit together (architecture)
 3. The main data flow or request lifecycle
 4. Any non-obvious design decisions worth noting

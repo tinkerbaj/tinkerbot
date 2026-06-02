@@ -18,13 +18,14 @@ go/*.test.exe
 .env
 .env.local
 .env.*.local
-config/.env
-config/.env.*
+go/config/.env
+go/config/.env.local
+go/config/.env.*.local
 .claude/settings.local.json
 
 # ── Config overrides (local machine-specific) ────────────
-config/settings.json
-config/shell_caps.json
+go/config/settings.json
+go/config/shell_caps.json
 go/settings.json
 go/shell_caps.json
 .mcp-cache/
@@ -40,8 +41,6 @@ Thumbs.db
 
 # ── Go ───────────────────────────────────────────────────
 vendor/
-go/settings.json
-go/shell_caps.json
 
 # ── Python ───────────────────────────────────────────────
 __pycache__/
@@ -67,7 +66,6 @@ htmlcov/
 tmp/
 temp/
 *.tmp
-.mcp-cache/
 
 # ── Security reports (client-sensitive) ──────────────────
 docs/security/*.pdf

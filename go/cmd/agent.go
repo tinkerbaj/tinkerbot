@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	openai "github.com/sashabaranov/go-openai"
@@ -68,12 +69,24 @@ func (a *Agent) logChange(path string) {
 			return // already logged
 		}
 	}
+	const maxChangeLog = 50
+	if len(a.changeLog) >= maxChangeLog {
+		a.changeLog = a.changeLog[1:] // drop oldest
+	}
 	a.changeLog = append(a.changeLog, entry)
 }
 
 func NewAgent(apiKey string, mcpClients []*MCPClient, mcpTools []openai.Tool, rag *RAGIndex, shellCtx string) *Agent {
 	cfg := openai.DefaultConfig(apiKey)
-	cfg.BaseURL = "https://api.deepseek.com/v1"
+	baseURL := os.Getenv("API_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://api.deepseek.com/v1"
+	}
+	cfg.BaseURL = baseURL
+	defaultModel := os.Getenv("API_MODEL")
+	if defaultModel == "" {
+		defaultModel = "deepseek-v4-flash"
+	}
 	a := &Agent{
 		client:         openai.NewClientWithConfig(cfg),
 		mcpClients:     mcpClients,
@@ -81,8 +94,8 @@ func NewAgent(apiKey string, mcpClients []*MCPClient, mcpTools []openai.Tool, ra
 		rag:            rag,
 		shellCtx:       shellCtx,
 		currentProfile: profileDefault,
-		model:          "deepseek-v4-flash",
-		headless:       true, // always silent — never open a visible browser window
+		model:          defaultModel,
+		headless:       true,
 	}
 	a.resetMessages(profileDefault)
 	return a
@@ -97,18 +110,31 @@ func (a *Agent) SwitchProfile(p *AgentProfile) {
 }
 
 // trimHistory caps message history to prevent context overflow on long sessions.
-// Keeps the system message + most recent messages within a rolling window.
+// Keeps the system message + most recent messages, snapping the cut to the start
+// of a user message so we never orphan a tool-call/tool-result pair.
 func (a *Agent) trimHistory() {
 	const maxMsgs = 80
 	if len(a.messages) <= maxMsgs {
 		return
 	}
-	// Keep system message + last 60 non-system messages
-	keep := 60
 	system := a.messages[0]
-	recent := make([]openai.ChatCompletionMessage, keep)
-	copy(recent, a.messages[len(a.messages)-keep:])
-	a.messages = append([]openai.ChatCompletionMessage{system}, recent...)
+	// Aim to keep ~60 messages; scan forward from that point until we land on
+	// a user message so that tool-call groups are never split across the boundary.
+	start := len(a.messages) - 60
+	if start < 1 {
+		start = 1
+	}
+	for start < len(a.messages) && a.messages[start].Role != openai.ChatMessageRoleUser {
+		start++
+	}
+	if start >= len(a.messages) {
+		// Fallback: all remaining are non-user; hard-trim.
+		start = len(a.messages) - 60
+		if start < 1 {
+			start = 1
+		}
+	}
+	a.messages = append([]openai.ChatCompletionMessage{system}, a.messages[start:]...)
 }
 
 // UpdateShellContext replaces the shell context and rebuilds the system message
@@ -220,8 +246,9 @@ Rules:
 	return lessons, nil
 }
 
-// buildMCPContext returns a system-prompt section listing every available MCP
-// server and its tools so the model knows to use them without being guided.
+// buildMCPContext returns a compact system-prompt section naming MCP servers and
+// their tools. Full schemas are already sent in every API request via the tools
+// parameter, so descriptions are omitted here to save tokens.
 func (a *Agent) buildMCPContext() string {
 	if len(a.mcpTools) == 0 {
 		return ""
@@ -229,12 +256,9 @@ func (a *Agent) buildMCPContext() string {
 
 	var sb strings.Builder
 	sb.WriteString("\n\n━━━ MCP TOOLS AVAILABLE ━━━\n")
-	sb.WriteString("You have the following MCP server tools in addition to your built-in tools.\n")
-	sb.WriteString("Use them proactively whenever they fit the task — do not wait to be asked.\n\n")
+	sb.WriteString("Use these proactively — full schemas are in your tools list.\n\n")
 
-	// Group tools by server prefix (format: "serverName__toolName").
-	type toolEntry struct{ name, desc string }
-	servers := map[string][]toolEntry{}
+	servers := map[string][]string{}
 	var order []string
 	for _, t := range a.mcpTools {
 		fn := t.Function
@@ -247,23 +271,29 @@ func (a *Agent) buildMCPContext() string {
 		if _, seen := servers[srv]; !seen {
 			order = append(order, srv)
 		}
-		servers[srv] = append(servers[srv], toolEntry{tool, fn.Description})
+		servers[srv] = append(servers[srv], tool)
 	}
-
 	for _, srv := range order {
-		sb.WriteString("  [" + srv + "]\n")
-		for _, t := range servers[srv] {
-			sb.WriteString("    • " + t.name + " — " + t.desc + "\n")
-		}
+		sb.WriteString("  [" + srv + "]  " + strings.Join(servers[srv], ", ") + "\n")
 	}
 	sb.WriteString("━━━ END MCP TOOLS ━━━")
 	return sb.String()
 }
 
+// projectCtx caches the result of loadProjectContext so file I/O only happens
+// once per process. The files don't change during a session.
+var projectCtxOnce sync.Once
+var projectCtxCached string
+
 // loadProjectContext reads AGENTS.md, CLAUDE.md, and README.md from the
 // current directory and up to two parent directories, injecting their content
 // into the system prompt so the agent always has project context from turn one.
 func loadProjectContext() string {
+	projectCtxOnce.Do(func() { projectCtxCached = computeProjectContext() })
+	return projectCtxCached
+}
+
+func computeProjectContext() string {
 	candidates := []string{"AGENTS.md", "CLAUDE.md", "README.md"}
 
 	// Search cwd, parent, and grandparent — mirrors how Claude Code finds CLAUDE.md.
